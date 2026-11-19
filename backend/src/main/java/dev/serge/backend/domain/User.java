@@ -46,4 +46,16 @@ public class User {
             createdAt = Instant.now();
         }
     }
+
+    public String getEmail() {
+        throw new UnsupportedOperationException("Not supported yet.");
+    }
+
+    public String getPasswordHash() {
+        throw new UnsupportedOperationException("Not supported yet.");
+    }
+
+    public UUID getId() {
+        return id;
+    }
 }

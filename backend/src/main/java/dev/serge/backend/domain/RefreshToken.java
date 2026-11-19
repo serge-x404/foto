@@ -51,4 +51,12 @@ public class RefreshToken {
             createdAt = Instant.now();
         }
     }
+
+    public Instant getExpiresAt() {
+        return expiresAt;
+    }
+
+    public User getUser() {
+        return user;
+    }
 }
