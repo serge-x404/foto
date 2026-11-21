@@ -17,11 +17,11 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Getter
+@Getter 
 @Setter
-@Builder
-@AllArgsConstructor
-@NoArgsConstructor
+@Builder 
+@NoArgsConstructor 
+@AllArgsConstructor 
 @Table(name = "users")
 public class User {
     @Id
@@ -57,5 +57,9 @@ public class User {
 
     public UUID getId() {
         return id;
+    }
+
+    public String getDisplayName() {
+        throw new UnsupportedOperationException("Not supported yet.");
     }
 }
