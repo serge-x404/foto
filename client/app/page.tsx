@@ -2,7 +2,6 @@
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import { useLogout } from "@/hooks/use-auth";
-import Image from "next/image";
 
 export default function Home() {
   const logoutMutation = useLogout()

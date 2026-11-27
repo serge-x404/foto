@@ -10,7 +10,7 @@ type GuestGuardProps = {
     redirectTo?: string;
 };
 
-export function GuestGuard({ children, redirectTo = "/photos"}: GuestGuardProps) {
+export function GuestGuard({ children, redirectTo = "/"}: GuestGuardProps) {
     const router = useRouter();
     const { isReady, isLoggedIn } = useAuth();
 

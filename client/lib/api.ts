@@ -32,7 +32,7 @@ async function request<T>(
             }
         }
 
-        const response = await fetch(`${API_URL}$path`, {...options, headers});
+        const response = await fetch(`${API_URL}${path}`, {...options, headers});
 
         if(!response.ok) {
             let message = "Request failed";
