@@ -5,5 +5,4 @@ public record AuthResponse(
     String refreshToken,
     UserResponse user
 ) {
-    
 }

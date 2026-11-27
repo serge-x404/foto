@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import dev.serge.backend.domain.User;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
+
     Optional<User> findByEmail(String email);
 
     boolean existsByEmail(String email);

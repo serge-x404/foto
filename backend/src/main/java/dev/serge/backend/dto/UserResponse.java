@@ -6,6 +6,5 @@ public record UserResponse(
     UUID id,
     String email,
     String displayName
-) {
-    
+) {    
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import type { AuthResponse, User } from "@/lib/api";
 
 type AuthState = {
@@ -11,6 +11,13 @@ type AuthState = {
     isReady: boolean;
     setAuth: (auth: AuthResponse) => void;
     clearAuth: () => void;
+    setReady: () => void;
+};
+
+const noopStorage = {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {},
 };
 
 export const useAuthStore = create<AuthState>()(
@@ -32,17 +39,22 @@ export const useAuthStore = create<AuthState>()(
                     refreshToken: null,
                     user: null,
                 }),
+            setReady: () => set({ isReady: true }),
         }),
         {
             name: "foto-auth",
+
+            storage: createJSONStorage(() =>
+                typeof window === "undefined" ? noopStorage : localStorage,
+            ),
 
             partialize: (state) => ({
                 accessToken: state.accessToken,
                 refreshToken: state.refreshToken,
                 user: state.user,
             }),
-            onRehydrateStorage: () => () => {
-                useAuthStore.setState({ isReady: true });
+            onRehydrateStorage: () => (state) => {
+                state?.setReady();
             },
         },
     ),

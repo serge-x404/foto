@@ -129,7 +129,7 @@ export function AuthForm({ mode }: AuthFormProps) {
                     <Input
                         id="displayName"
                         type="text"
-                        autoComplete="text"
+                        autoComplete="name"
                         placeholder="Your Name"
                         aria-invalid={!!formState.errors.displayName}
                         {...register("displayName")}
@@ -163,6 +163,30 @@ export function AuthForm({ mode }: AuthFormProps) {
                     <FieldError errors={[formState.errors.password]} />
                 </Field>
             </FieldGroup>
+
+            {error && (
+                    <Alert variant="destructive">
+                        <AlertDescription>{errorMessage}</AlertDescription>
+                    </Alert>
+                )}
+
+                <Button type="submit" className="w-full" disabled={pending}>
+                    {pending ? (
+                        <>
+                            <Spinner />
+                            Creating account...
+                        </>
+                    ): (
+                        "Create account"
+                    )}
+                </Button>
+
+                <p className="text-center text-sm text-muted-foreground">
+                    Already have an account?{" "}
+                    <Link href="/login" className="font-medium text-primary hover:underline">
+                        Sign in
+                    </Link>
+                </p>
         </form>
     )
 }
