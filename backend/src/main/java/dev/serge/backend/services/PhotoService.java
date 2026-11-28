@@ -1,5 +1,7 @@
 package dev.serge.backend.services;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -8,14 +10,17 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import dev.serge.backend.domain.AiTransformType;
 import dev.serge.backend.domain.Photo;
 import dev.serge.backend.domain.PhotoStatus;
 import dev.serge.backend.domain.User;
+import dev.serge.backend.dto.CreatePhotoRequest;
 import dev.serge.backend.dto.PageResponse;
 import dev.serge.backend.dto.PhotoResponse;
 import dev.serge.backend.exception.BadRequestException;
+import dev.serge.backend.exception.ResourceConflictException;
 import dev.serge.backend.exception.ResourceNotFoundException;
 import dev.serge.backend.repository.PhotoRepository;
 import io.imagekit.models.files.FileUploadResponse;
@@ -85,6 +90,162 @@ public class PhotoService {
             .build();
 
             return toPhotoResponse(photoRepository.save(photo));
+    }
+
+    @Transactional 
+    public PhotoResponse uploadPhoto(User user, MultipartFile file) {
+        validateUpload(file);
+
+        FileUploadResponse uploadResponse = imageKitService.uploadPhoto(user, file);
+
+        String fileId = uploadResponse.fileId()
+            .orElseThrow(() -> new BadRequestException("Imagekit did not return a file id"));
+        
+        String url = uploadResponse.url()
+            .orElseThrow(() -> new BadRequestException("Imagekit did not return a file url"));
+        String filePath = uploadResponse.filePath().orElse(null);
+
+        CreatePhotoRequest request = new CreatePhotoRequest( 
+            fileId, 
+            uploadResponse.name().orElse(file.getOriginalFilename()), 
+            url, 
+            uploadResponse.thumbnailUrl().orElse(null), 
+            file.getContentType(), 
+            uploadResponse.size().map(Double::longValue).orElse(file.getSize()),
+            uploadResponse.width().map(Double::intValue).orElse(null),
+            uploadResponse.height().map(Double::intValue).orElse(null)
+        );
+
+        PhotoResponse photo = createPhoto(user, request);
+
+        if (filePath != null && (photo.thumbnailUrl() == null || photo.thumbnailUrl().isBlank())) {
+            Photo savedPhoto = photoRepository.findById(photo.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Photo not found"));
+            savedPhoto.setThumbnailUrl(imageKitService.buildThumbnailUrl(filePath));
+            return toPhotoResponse(photoRepository.save(savedPhoto));
+        }
+
+        return photo;
+    }
+
+    @Transactional
+    public PhotoResponse createPhoto(User user, CreatePhotoRequest request) {
+        if (photoRepository.existsByImagekitFileIdAndUserId(request.imageKitField(), user.getId())) {
+            throw new ResourceConflictException("Photo already exists in your library");
+        }
+
+        String thumbnailUrl = request.thumbnailUrl();
+        if (thumbnailUrl == null || thumbnailUrl.isBlank()) {
+            thumbnailUrl = imageKitService.buildThumbnailUrlFromUrl(request.url());
+        }
+
+        Photo photo = Photo.builder()
+            .user(user)
+            .imagekitFileId(request.imageKitField())
+            .fileName(request.fileName())
+            .url(request.url())
+            .thumbnailUrl(thumbnailUrl)
+            .mimeType(request.mimeType())
+            .sizeBytes(request.sizeBytes())
+            .width(request.width())
+            .height(request.height())
+            .status(PhotoStatus.ACTIVE)
+            .build();
+
+        return toPhotoResponse(photoRepository.save(photo));
+    }
+
+    @Transactional
+    public void archivePhotos(User user, List<UUID> photoIds) {
+        updatePhotoStatus(user, photoIds, PhotoStatus.ACTIVE, PhotoStatus.ARCHIVE, false);
+    }
+
+    @Transactional 
+    public void movePhotosToTrash(User user, List<UUID> photoIds) {
+        List<Photo> photos = loadOwnedPhotos(user, photoIds);
+
+        for(Photo photo: photos) {
+            if (photo.getStatus() == PhotoStatus.TRASH) {
+                continue;
+            }
+            photo.setStatus(PhotoStatus.TRASH);
+            photo.setDeletedAt(Instant.now());
+        }
+    }
+
+    @Transactional 
+    public void restorePhotos(User user, List<UUID> photoIds) {
+        List<Photo> photos = photoRepository.findByIdInAndUserId(photoIds,user.getId());
+        if (photos.size() != photoIds.size()) {
+            throw new ResourceNotFoundException("One or more photos were not found");
+        }
+
+        for(Photo photo: photos) {
+            if (photo.getStatus() == PhotoStatus.ACTIVE) {
+                continue;
+            }
+            photo.setStatus(PhotoStatus.ACTIVE);
+            photo.setDeletedAt(null);
+        }
+    }
+
+    @Transactional 
+    public void permanentlyDeletePhotos(User user, List<UUID> photoIds) {
+        List<Photo> photos = photoRepository.findByIdInAndUserId(photoIds, user.getId());
+        if (photos.size() != photoIds.size()) {
+            throw new ResourceNotFoundException("One or more photos were not found");
+        }
+
+        for(Photo photo: photos) {
+            if (photo.getStatus() != PhotoStatus.TRASH) {
+                throw new BadRequestException("Only photos in trash can be permanently deleted");
+            }
+            imageKitService.deleteFile(photo.getImagekitFileId());
+            photoRepository.delete(photo);
+        }
+    }
+
+    @Transactional
+    public void permanentlyDeletePhoto(User user, UUID photoId) {
+        permanentlyDeletePhotos(user, List.of(photoId));
+    }
+
+    private void updatePhotoStatus(
+        User user,
+        List<UUID> photoIds,
+        PhotoStatus requiredCurrentStatus,
+        PhotoStatus newStatus,
+        boolean setDeletedAt
+    ) {
+        List<Photo> photos = loadOwnedPhotos(user, photoIds);
+
+        for(Photo photo: photos) {
+            if (requiredCurrentStatus != null && photo.getStatus() != requiredCurrentStatus) {
+                throw new BadRequestException("Photo must be " + requiredCurrentStatus.name().toLowerCase());
+            }
+            photo.setStatus(newStatus);
+            photo.setDeletedAt(setDeletedAt ? Instant.now() : null);
+        }
+    }
+
+    private List<Photo> loadOwnedPhotos(User user, List<UUID> photoIds) {
+        List<Photo> photos = photoRepository.findByIdInAndUserId(photoIds, user.getId());
+        if (photos.size() != photoIds.size()) {
+            throw new ResourceNotFoundException("One or more photos were not found");
+        }
+
+        return photos;
+    }
+
+    private void validateUpload(MultipartFile file) {
+        if (file.isEmpty()) {
+            throw new BadRequestException("Upload file is empty");
+        }
+
+        String contentType = file.getContentType();
+        if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase())) {
+            throw new BadRequestException("Only image files are allowed (JPEG, PNG, WebP, GIF, HEIC, HEIF)");
+        }
     }
 
     private PageResponse<PhotoResponse> toPageResponse(Page<Photo> page) {
