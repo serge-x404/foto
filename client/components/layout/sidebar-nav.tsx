@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 import { ModeToggle } from "../ui/mode-toggle";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
+import Image from "next/image";
 
 const navItems = [
     { href:"/photos", label: "Photos", icon: Images},
@@ -32,7 +33,7 @@ export function SidebarNav({ user, onNavigate }: SidebarNavProps) {
                     <div className="flex size-9 items-center justify-center rounded-xl 
                     bg-primary/15 text-primary">
                         {/* Logo Here Below */}
-                        <Images className="size-4" />
+                        <Image src={"/logo1.png"} alt="logo" width={36} height={36} />
                     </div>
                     <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-sidebar-foreground">foto</p>
@@ -79,7 +80,7 @@ export function SidebarNav({ user, onNavigate }: SidebarNavProps) {
                 </div>
 
                 <div className="rounded-xl items-center justify-between bg-sidebar-accent/40 px-3 py-2.5">
-                    <span onClick={() => logoutMutation.mutate()}>Logout</span>
+                    <Button onClick={() => logoutMutation.mutate()}>Sign out</Button>
                 </div>
             </div>
         </div>
