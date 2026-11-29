@@ -19,7 +19,7 @@ public interface PhotoRepository extends JpaRepository<Photo, UUID> {
 
     Optional<Photo> findByIdAndUserId(UUID id, UUID userId);
 
-    Optional<Photo> findByIdAndUserIdAndStauts(UUID id, UUID userId, PhotoStatus status);
+    Optional<Photo> findByIdAndUserIdAndStatus(UUID id, UUID userId, PhotoStatus status);
 
     boolean existsByImagekitFileIdAndUserId(String imagekitFileId, UUID userId);
 

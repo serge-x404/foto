@@ -2,7 +2,7 @@
 
 import { useLogout } from "@/hooks/use-auth";
 import { User } from "@/lib/api";
-import { Archive, FolderOpen, Icon, Images, Trash2 } from "lucide-react";
+import { Archive, FolderOpen, Images, LogOut, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ModeToggle } from "../ui/mode-toggle";
@@ -79,9 +79,15 @@ export function SidebarNav({ user, onNavigate }: SidebarNavProps) {
                     <ModeToggle />
                 </div>
 
-                <div className="rounded-xl items-center justify-between bg-sidebar-accent/40 px-3 py-2.5">
-                    <Button onClick={() => logoutMutation.mutate()}>Sign out</Button>
-                </div>
+                <Button
+                    variant="ghost"
+                    className="w-full justify-start text-muted-foreground"
+                    onClick={() => logoutMutation.mutate()}
+                    disabled={logoutMutation.isPending}
+                >
+                    <LogOut className="size-4" />
+                    {logoutMutation.isPending ? "Signing out..." : "Sign out"}
+                </Button>
             </div>
         </div>
     )

@@ -14,8 +14,78 @@ export type AuthResponse = {
     user: User;
 };
 
+export type PhotoStatus = "ACTIVE" | "ARCHIVE" | "TRASH";
+
+export type Photo = {
+    id: string;
+    imageKitField: string;
+    fileName: string;
+    url: string;
+    thumbnailUrl: string;
+    mimeType: string;
+    sizeBytes: number;
+    width: number | null;
+    height: number | null;
+    status: PhotoStatus;
+    createdAt: string;
+    deletedAt: string | null;
+    parentPhotoId: string | null;
+    aiTransformType: string | null;
+};
+
+export type PageResponse<T> = {
+    content: T[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    last: boolean;
+};
+
+export type Album = {
+    id: string;
+    title: string;
+    coverPhotoId: string | null;
+    coverThumbnailUrl: string | null;
+    photoCount: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type StorageUsage = {
+    libraryUsedBytes: number;
+    libraryPhotoCount: number;
+    imageKitBandwidthBytes: number | null;
+    imagekitStorageBytes: number | null;
+};
+
+export type AiTransformType =
+    | "REMOVE_BACKGROUND"
+    | "BACKGROUND_AND_SHADOW"
+    | "CHANGE_BACKGROUND"
+    | "GENERATIVE_FILL"
+    | "SMART_CROP"
+    | "OBJECT_CROP"
+    | "RETOUCH"
+    | "UPSCALE"
+    | "AI_EDIT";
+
+export type AiTransformRequest = {
+    type: AiTransformType;
+    prompt?: string;
+    width?: number;
+    height?: number;
+    focusObject?: string;
+};
+
+export type AiTransformPreview = {
+    previewUrl: string;
+    type: AiTransformType;
+    transformChain: string;
+};
+
 async function request<T>(
-    path: String,
+    path: string,
     options: RequestInit = {},
     auth = true,
     ): Promise<T> {
@@ -54,7 +124,7 @@ async function request<T>(
 
 
 export const api = {
-    register: (body: {email:String; password: String; displayName: String}) => 
+    register: (body: {email:string; password: string; displayName: string}) => 
         request<AuthResponse>("/auth/register", {method: "POST", body: JSON.stringify(body)}, false),
 
     login: (body: {email: string, password: string}) =>
@@ -70,4 +140,61 @@ export const api = {
     },
 
     me: () => request<User>("/auth/me"),
+
+    listPhotos: (status: PhotoStatus = "ACTIVE", page = 0, size = 24) =>
+        request<PageResponse<Photo>>(`/photos?status=${status}&page=${page}&size=${size}`),
+
+    uploadPhoto: (file: File) => {
+        const formData = new FormData();
+        formData.append("file", file);
+        return request<Photo>("/photos/upload", { method: "POST", body: formData });
+    },
+
+    archivePhotos: (photoIds: string[]) =>
+        request<void>("/photos/archive", { method: "POST", body: JSON.stringify({ photoIds }) }),
+
+    trashPhotos: (photoIds: string[]) =>
+        request<void>("/photos/trash", { method: "POST", body: JSON.stringify({ photoIds }) }),
+
+    restorePhotos: (photoIds: string[]) =>
+        request<void>("/photos/restore", { method: "POST", body: JSON.stringify({ photoIds }) }),
+
+    permanentlyDeletePhotos: (photoIds: string[]) =>
+        request<void>("/photos/delete-permanent", { method: "POST", body: JSON.stringify({ photoIds }) }),
+
+    listAlbums: () => request<Album[]>("/albums"),
+
+    getAlbum: (id: string) => request<Album>(`/albums/${id}`),
+
+    createAlbum: (title: string) =>
+        request<Album>("/albums", { method: "POST", body: JSON.stringify({ title }) }),
+
+    updateAlbum: (id: string, title: string) =>
+        request<Album>(`/albums/${id}`, { method: "POST", body: JSON.stringify({ title }) }),
+
+    deleteAlbum: (id: string) =>
+        request<void>(`/albums/${id}`, { method: "DELETE" }),
+
+    getAlbumPhotos: (id: string, page = 0, size = 24) =>
+        request<PageResponse<Photo>>(`/albums/${id}/photos?page=${page}&size=${size}`),
+
+    addPhotosToAlbum: (id: string, photoIds: string[]) =>
+        request<void>(`/albums/${id}/photos`, { method: "POST", body: JSON.stringify({ photoIds }) }),
+
+    removePhotoFromAlbum: (albumId: string, photoId: string) =>
+        request<void>(`/albums/${albumId}/photos/${photoId}`, { method: "DELETE" }),
+
+    previewAiTransform: (photoId: string, body: AiTransformRequest) =>
+        request<AiTransformPreview>(`/photos/${photoId}/ai/preview`, {
+            method: "POST",
+            body: JSON.stringify(body),
+        }),
+
+    applyAiTransform: (photoId: string, body: AiTransformRequest) =>
+        request<Photo>(`/photos/${photoId}/ai/apply`, {
+            method: "POST",
+            body: JSON.stringify(body),
+        }),
+
+    getStorage: () => request<StorageUsage>("/library/storage"),
 }
