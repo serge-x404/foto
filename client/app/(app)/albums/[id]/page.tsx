@@ -4,7 +4,7 @@ import { use } from "react";
 import Link from "next/link";
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FolderOpen, Plus } from "lucide-react";
+import { ArrowLeft, FolderMinus, FolderOpen, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { api, type Photo } from "@/lib/api";
@@ -14,13 +14,24 @@ import { PhotoViewer } from "@/components/library/photo-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export default function AlbumPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
     const queryClient = useQueryClient();
     const [openedPhoto, setOpenedPhoto] = useState<Photo | null>(null);
     const [addPhotosOpen, setAddPhotosOpen] = useState(false);
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    const [pickerSelectedIds, setPickerSelectedIds] = useState<Set<string>>(new Set());
+    const [selectedPhotoIds, setSelectedPhotoIds] = useState<Set<string>>(new Set());
+    const [removePhotosOpen, setRemovePhotosOpen] = useState(false);
     const albumQuery = useQuery({
         queryKey: ["albums", id],
         queryFn: () => api.getAlbum(id),
@@ -40,13 +51,38 @@ export default function AlbumPage({ params }: { params: Promise<{ id: string }> 
         mutationFn: (photoIds: string[]) => api.addPhotosToAlbum(id, photoIds),
         onSuccess: () => {
             toast.success("Photos added to album");
-            setSelectedIds(new Set());
+            setPickerSelectedIds(new Set());
             setAddPhotosOpen(false);
             queryClient.invalidateQueries({ queryKey: ["albums", id] });
             queryClient.invalidateQueries({ queryKey: ["albums", id, "photos"] });
             queryClient.invalidateQueries({ queryKey: ["albums"] });
         },
         onError: (error) => toast.error(error instanceof Error ? error.message : "Could not add photos"),
+    });
+    const removePhotosMutation = useMutation({
+        mutationFn: async (photoIds: string[]) => {
+            const results = await Promise.allSettled(
+                photoIds.map((photoId) => api.removePhotoFromAlbum(id, photoId)),
+            );
+            return {
+                removedIds: photoIds.filter((_, index) => results[index].status === "fulfilled"),
+                failedCount: results.filter((result) => result.status === "rejected").length,
+            };
+        },
+        onSuccess: ({ removedIds, failedCount }) => {
+            if (removedIds.length > 0) {
+                toast.success(`${removedIds.length} ${removedIds.length === 1 ? "photo" : "photos"} removed from album`);
+            }
+            if (failedCount > 0) {
+                toast.error(`${failedCount} ${failedCount === 1 ? "photo" : "photos"} could not be removed`);
+            }
+            setSelectedPhotoIds((current) => new Set([...current].filter((photoId) => !removedIds.includes(photoId))));
+            setRemovePhotosOpen(false);
+            queryClient.invalidateQueries({ queryKey: ["albums", id] });
+            queryClient.invalidateQueries({ queryKey: ["albums", id, "photos"] });
+            queryClient.invalidateQueries({ queryKey: ["albums"] });
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "Could not remove photos"),
     });
 
     const album = albumQuery.data;
@@ -56,8 +92,16 @@ export default function AlbumPage({ params }: { params: Promise<{ id: string }> 
         .flatMap((page) => page.content)
         .filter((photo) => !albumPhotoIds.has(photo.id));
 
-    const togglePhoto = (photoId: string) => {
-        setSelectedIds((current) => {
+    const togglePickerPhoto = (photoId: string) => {
+        setPickerSelectedIds((current) => {
+            const next = new Set(current);
+            if (next.has(photoId)) next.delete(photoId);
+            else next.add(photoId);
+            return next;
+        });
+    };
+    const toggleSelectedPhoto = (photoId: string) => {
+        setSelectedPhotoIds((current) => {
             const next = new Set(current);
             if (next.has(photoId)) next.delete(photoId);
             else next.add(photoId);
@@ -84,6 +128,23 @@ export default function AlbumPage({ params }: { params: Promise<{ id: string }> 
                 <Button onClick={() => setAddPhotosOpen(true)}><Plus /> Add photos</Button>
             </div>
 
+            {selectedPhotoIds.size > 0 && (
+                <div className="sticky top-[65px] z-10 flex items-center gap-2 rounded-xl border border-border bg-popover/95 p-2 shadow-sm backdrop-blur md:top-4">
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => setSelectedPhotoIds(new Set())}
+                        aria-label="Clear selection"
+                    >
+                        <X className="size-4" />
+                    </Button>
+                    <span className="mr-auto text-sm font-medium">{selectedPhotoIds.size} selected</span>
+                    <Button variant="destructive" size="sm" onClick={() => setRemovePhotosOpen(true)}>
+                        <FolderMinus className="size-4" /> Remove from album
+                    </Button>
+                </div>
+            )}
+
             {photosQuery.isLoading ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                     {Array.from({ length: 10 }).map((_, index) => <Skeleton key={index} className="aspect-square rounded-xl" />)}
@@ -95,16 +156,39 @@ export default function AlbumPage({ params }: { params: Promise<{ id: string }> 
             ) : (
                 <PhotoGrid
                     photos={photos}
-                    selectedIds={new Set()}
+                    selectedIds={selectedPhotoIds}
+                    onToggle={toggleSelectedPhoto}
                     onOpen={setOpenedPhoto}
                 />
             )}
+
+            <AlertDialog open={removePhotosOpen} onOpenChange={setRemovePhotosOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Remove photos from this album?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {selectedPhotoIds.size} {selectedPhotoIds.size === 1 ? "photo will" : "photos will"} be removed from this album.
+                            The photos will remain in your library.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={removePhotosMutation.isPending}>Cancel</AlertDialogCancel>
+                        <Button
+                            variant="destructive"
+                            onClick={() => removePhotosMutation.mutate([...selectedPhotoIds])}
+                            disabled={removePhotosMutation.isPending}
+                        >
+                            {removePhotosMutation.isPending ? "Removing..." : "Remove from album"}
+                        </Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             <Dialog
                 open={addPhotosOpen}
                 onOpenChange={(open) => {
                     setAddPhotosOpen(open);
-                    if (!open) setSelectedIds(new Set());
+                    if (!open) setPickerSelectedIds(new Set());
                 }}
             >
                 <DialogContent className="block max-h-[85dvh] max-w-3xl overflow-y-auto">
@@ -135,7 +219,7 @@ export default function AlbumPage({ params }: { params: Promise<{ id: string }> 
                         </Empty>
                     ) : (
                         <>
-                            <PhotoGrid photos={availablePhotos} selectedIds={selectedIds} onToggle={togglePhoto} />
+                            <PhotoGrid photos={availablePhotos} selectedIds={pickerSelectedIds} onToggle={togglePickerPhoto} />
                             {pickerQuery.hasNextPage && (
                                 <div className="mt-4 flex justify-center">
                                     <Button
@@ -150,12 +234,12 @@ export default function AlbumPage({ params }: { params: Promise<{ id: string }> 
                         </>
                     )}
                     <div className="mt-5 flex items-center justify-between border-t pt-4">
-                        <span className="text-sm text-muted-foreground">{selectedIds.size} selected</span>
+                        <span className="text-sm text-muted-foreground">{pickerSelectedIds.size} selected</span>
                         <Button
-                            onClick={() => addPhotosMutation.mutate([...selectedIds])}
-                            disabled={selectedIds.size === 0 || addPhotosMutation.isPending}
+                            onClick={() => addPhotosMutation.mutate([...pickerSelectedIds])}
+                            disabled={pickerSelectedIds.size === 0 || addPhotosMutation.isPending}
                         >
-                            {addPhotosMutation.isPending ? "Adding..." : `Add ${selectedIds.size || ""} photos`}
+                            {addPhotosMutation.isPending ? "Adding..." : `Add ${pickerSelectedIds.size || ""} photos`}
                         </Button>
                     </div>
                 </DialogContent>

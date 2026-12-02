@@ -91,33 +91,57 @@ export function PhotoViewer({ photo, onClose, onApplied }: PhotoViewerProps) {
 
     return (
         <Dialog open={!!photo} onOpenChange={(open) => { if (!open) onClose(); }}>
-            <DialogContent className="block max-h-[92dvh] max-w-6xl overflow-y-auto p-0">
+            <DialogContent className="flex h-auto max-h-[90dvh] w-[calc(100vw-2rem)] max-w-[1150px] flex-col overflow-y-auto p-0 sm:max-w-[1150px] lg:aspect-[16/10] lg:overflow-hidden">
                 {photo && (
-                    <div className="grid min-h-0 md:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
-                        <div className="flex min-h-[280px] flex-col bg-muted/40 p-4 sm:p-6">
-                            <DialogHeader className="mb-4 pr-8">
+                    <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_400px]">
+                        <div className="flex min-h-0 min-w-0 flex-col gap-4 bg-muted/40 p-4 sm:p-6">
+                            <DialogHeader className="shrink-0 pr-8">
                                 <DialogTitle className="truncate">{photo.fileName}</DialogTitle>
                                 <DialogDescription>
                                     {photo.width && photo.height ? `${photo.width} × ${photo.height}` : photo.mimeType}
                                     {photo.sizeBytes ? ` · ${(photo.sizeBytes / 1024 / 1024).toFixed(1)} MB` : ""}
                                 </DialogDescription>
                             </DialogHeader>
-                            <div className="relative flex min-h-[260px] flex-1 items-center justify-center overflow-hidden rounded-xl bg-black/5 dark:bg-black/20">
-                                <Image
-                                    src={previewUrl || photo.url}
-                                    alt={photo.fileName}
-                                    fill
-                                    sizes="(min-width: 768px) 55vw, 100vw"
-                                    unoptimized
-                                    className="object-contain"
-                                />
+                            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+                                <section className="flex min-w-0 flex-col gap-2">
+                                    <h3 className="text-xs font-medium text-muted-foreground">Original</h3>
+                                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border bg-black/10 dark:bg-black/30">
+                                        <Image
+                                            src={photo.url}
+                                            alt={`Original: ${photo.fileName}`}
+                                            fill
+                                            sizes="(min-width: 768px) 35vw, 90vw"
+                                            unoptimized
+                                            className="object-contain"
+                                        />
+                                    </div>
+                                </section>
+                                <section className="flex min-w-0 flex-col gap-2">
+                                    <h3 className="text-xs font-medium text-muted-foreground">AI preview</h3>
+                                    <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border bg-black/10 dark:bg-black/30">
+                                        {previewUrl ? (
+                                            <Image
+                                                src={previewUrl}
+                                                alt={`AI preview: ${photo.fileName}`}
+                                                fill
+                                                sizes="(min-width: 768px) 35vw, 90vw"
+                                                unoptimized
+                                                className="object-contain"
+                                            />
+                                        ) : (
+                                            <div className="max-w-48 px-4 text-center">
+                                                <Sparkles className="mx-auto mb-2 size-5 text-muted-foreground" />
+                                                <p className="text-xs text-muted-foreground">
+                                                    Choose an AI tool and select Preview to see the result here.
+                                                </p>
+                                            </div>
+                                        )}
+                                    </div>
+                                </section>
                             </div>
-                            {previewUrl && (
-                                <p className="mt-2 text-center text-xs text-muted-foreground">Preview · original photo remains unchanged</p>
-                            )}
                         </div>
 
-                        <div className="space-y-5 p-4 sm:p-6">
+                        <div className="min-h-0 space-y-5 overflow-y-auto border-t p-4 sm:p-6 lg:border-l lg:border-t-0">
                             <div>
                                 <div className="mb-2 flex items-center gap-2">
                                     <Sparkles className="size-4 text-primary" />
@@ -157,7 +181,10 @@ export function PhotoViewer({ photo, onClose, onApplied }: PhotoViewerProps) {
                                     <Textarea
                                         id="ai-prompt"
                                         value={prompt}
-                                        onChange={(event) => setPrompt(event.target.value)}
+                                        onChange={(event) => {
+                                            setPrompt(event.target.value);
+                                            previewMutation.reset();
+                                        }}
                                         placeholder={selectedType === "CHANGE_BACKGROUND"
                                             ? "A sunlit garden with soft green foliage"
                                             : selectedType === "GENERATIVE_FILL"
@@ -172,11 +199,11 @@ export function PhotoViewer({ photo, onClose, onApplied }: PhotoViewerProps) {
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-2">
                                         <Label htmlFor="ai-width">Width (64–4096)</Label>
-                                        <Input id="ai-width" type="number" min={64} max={4096} value={width} onChange={(event) => setWidth(event.target.value)} />
+                                        <Input id="ai-width" type="number" min={64} max={4096} value={width} onChange={(event) => { setWidth(event.target.value); previewMutation.reset(); }} />
                                     </div>
                                     <div className="space-y-2">
                                         <Label htmlFor="ai-height">Height (64–4096)</Label>
-                                        <Input id="ai-height" type="number" min={64} max={4096} value={height} onChange={(event) => setHeight(event.target.value)} />
+                                        <Input id="ai-height" type="number" min={64} max={4096} value={height} onChange={(event) => { setHeight(event.target.value); previewMutation.reset(); }} />
                                     </div>
                                 </div>
                             )}
@@ -184,7 +211,7 @@ export function PhotoViewer({ photo, onClose, onApplied }: PhotoViewerProps) {
                             {selectedType === "OBJECT_CROP" && (
                                 <div className="space-y-2">
                                     <Label htmlFor="focus-object">Object to focus on</Label>
-                                    <Input id="focus-object" value={focusObject} onChange={(event) => setFocusObject(event.target.value)} placeholder="person, dog, car..." />
+                                    <Input id="focus-object" value={focusObject} onChange={(event) => { setFocusObject(event.target.value); previewMutation.reset(); }} placeholder="person, dog, car..." />
                                 </div>
                             )}
 

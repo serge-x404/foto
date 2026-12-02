@@ -84,25 +84,64 @@ export type AiTransformPreview = {
     transformChain: string;
 };
 
+let refreshInFlight: Promise<AuthResponse> | null = null;
+
+function refreshSession() {
+    if (!refreshInFlight) {
+        const refreshToken = useAuthStore.getState().refreshToken;
+        if (!refreshToken) {
+            return Promise.reject(new Error("Your session has expired. Please sign in again."));
+        }
+
+        refreshInFlight = request<AuthResponse>(
+            "/auth/refresh",
+            { method: "POST", body: JSON.stringify({ refreshToken }) },
+            false,
+        )
+            .then((authResponse) => {
+                useAuthStore.getState().setAuth(authResponse);
+                return authResponse;
+            })
+            .finally(() => {
+                refreshInFlight = null;
+            });
+    }
+
+    return refreshInFlight;
+}
+
 async function request<T>(
     path: string,
     options: RequestInit = {},
     auth = true,
+    retryAfterRefresh = true,
     ): Promise<T> {
         const headers = new Headers(options.headers);
+        const accessToken = auth ? useAuthStore.getState().accessToken : null;
 
         if(!(options.body instanceof FormData)) {
             headers.set("Content-Type", "application/json");
         }
 
-        if(auth) {
-            const token = useAuthStore.getState().accessToken;
-            if(token) {
-                headers.set("Authorization", `Bearer ${token}`);
-            }
+        if(accessToken) {
+            headers.set("Authorization", `Bearer ${accessToken}`);
         }
 
         const response = await fetch(`${API_URL}${path}`, {...options, headers});
+
+        if (auth && retryAfterRefresh && (response.status === 401 || response.status === 403)) {
+            const latestAccessToken = useAuthStore.getState().accessToken;
+            if (!latestAccessToken || latestAccessToken === accessToken) {
+                try {
+                    await refreshSession();
+                } catch (error) {
+                    useAuthStore.getState().clearAuth();
+                    throw new Error("Your session has expired. Please sign in again.", { cause: error });
+                }
+            }
+
+            return request<T>(path, options, auth, false);
+        }
 
         if(!response.ok) {
             let message = "Request failed";

@@ -2,13 +2,15 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, CloudUpload, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { Archive, CloudUpload, FolderPlus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { api, type Photo } from "@/lib/api";
-import { photoKeys } from "@/lib/query-keys";
+import { api, type Album, type Photo } from "@/lib/api";
+import { albumKeys, photoKeys } from "@/lib/query-keys";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
     Empty,
     EmptyContent,
@@ -32,6 +34,7 @@ export default function PhotosPage() {
     const inputRef = useRef<HTMLInputElement>(null);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [openedPhoto, setOpenedPhoto] = useState<Photo | null>(null);
+    const [addToAlbumOpen, setAddToAlbumOpen] = useState(false);
 
     const photosQuery = useQuery({
         queryKey: photoKeys.status("ACTIVE"),
@@ -40,6 +43,11 @@ export default function PhotosPage() {
     const storageQuery = useQuery({
         queryKey: ["storage"],
         queryFn: api.getStorage,
+    });
+    const albumsQuery = useQuery({
+        queryKey: albumKeys.all,
+        queryFn: api.listAlbums,
+        enabled: addToAlbumOpen,
     });
 
     const uploadMutation = useMutation({
@@ -68,6 +76,18 @@ export default function PhotosPage() {
             setSelectedIds(new Set());
             queryClient.invalidateQueries({ queryKey: photoKeys.all });
         },
+    });
+
+    const addToAlbumMutation = useMutation({
+        mutationFn: ({ album, photoIds }: { album: Album; photoIds: string[] }) =>
+            api.addPhotosToAlbum(album.id, photoIds),
+        onSuccess: (_, { album }) => {
+            toast.success(`Photos added to ${album.title}`);
+            setSelectedIds(new Set());
+            setAddToAlbumOpen(false);
+            queryClient.invalidateQueries({ queryKey: albumKeys.all });
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "Could not add photos to album"),
     });
 
     const togglePhoto = (id: string) => {
@@ -123,6 +143,9 @@ export default function PhotosPage() {
                         <X className="size-4" />
                     </Button>
                     <span className="mr-auto text-sm font-medium">{selectedCount} selected</span>
+                    <Button variant="outline" size="sm" onClick={() => setAddToAlbumOpen(true)}>
+                        <FolderPlus className="size-4" /> Add to album
+                    </Button>
                     <Button variant="outline" size="sm" onClick={() => archiveMutation.mutate([...selectedIds])} disabled={archiveMutation.isPending}>
                         <Archive className="size-4" /> Archive
                     </Button>
@@ -168,6 +191,55 @@ export default function PhotosPage() {
                     onOpen={setOpenedPhoto}
                 />
             )}
+
+            <Dialog open={addToAlbumOpen} onOpenChange={setAddToAlbumOpen}>
+                <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Add {selectedCount} {selectedCount === 1 ? "photo" : "photos"} to an album</DialogTitle>
+                        <DialogDescription>Choose an album for the selected photos.</DialogDescription>
+                    </DialogHeader>
+                    {albumsQuery.isLoading ? (
+                        <div className="space-y-2">
+                            {Array.from({ length: 3 }).map((_, index) => (
+                                <Skeleton key={index} className="h-14 w-full rounded-lg" />
+                            ))}
+                        </div>
+                    ) : albumsQuery.isError ? (
+                        <div className="space-y-3 rounded-lg border p-4 text-sm">
+                            <p className="text-muted-foreground">Couldn&apos;t load your albums.</p>
+                            <Button variant="outline" size="sm" onClick={() => albumsQuery.refetch()}>Try again</Button>
+                        </div>
+                    ) : albumsQuery.data?.length ? (
+                        <div className="space-y-2">
+                            {albumsQuery.data.map((album) => (
+                                <div key={album.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-medium">{album.title}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {album.photoCount} {album.photoCount === 1 ? "photo" : "photos"}
+                                        </p>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        onClick={() => addToAlbumMutation.mutate({ album, photoIds: [...selectedIds] })}
+                                        disabled={addToAlbumMutation.isPending}
+                                    >
+                                        Add
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="rounded-lg border border-dashed p-6 text-center">
+                            <p className="text-sm font-medium">You don&apos;t have any albums yet.</p>
+                            <p className="mt-1 text-sm text-muted-foreground">Create an album before adding these photos.</p>
+                            <Button className="mt-4" variant="outline" render={<Link href="/albums" />}>
+                                <FolderPlus className="size-4" /> Create album
+                            </Button>
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
 
             <PhotoViewer
                 key={openedPhoto?.id ?? "closed"}
